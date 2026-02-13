@@ -6,6 +6,9 @@
 # NOTE: Run your Windows Terminal as Administrator for the Windows
 #       settings section (power, registry, bloatware removal) to work.
 #
+# CONVENTION: Never copy binaries to /usr/local/bin. Always symlink to
+#             ~/.local/bin instead.
+#
 
 DOTS_DIR="$HOME/dots/"
 source "$DOTS_DIR/bootstrap.sh"
@@ -54,7 +57,7 @@ WINDOWS_APPS=(
 
 function _winget_install {
   local id="$1"
-  if win winget.exe list --exact --id "$id" >/dev/null 2>&1; then
+  if winget.exe list --exact --id "$id" 2>&1 | tr -d '\r' | grep -q "$id"; then
     _log_btw "Already installed: ${color_blue}$id${color_reset}. Skipping!"
   else
     _log_info "Installing ${color_blue}$id"
@@ -77,6 +80,7 @@ done
 _log_info "Setting ${color_blue}High Performance${color_reset} power plan"
 pwsh "powercfg /setactive SCHEME_MIN"
 pwsh "powercfg /change standby-timeout-ac 0"
+pwsh "powercfg /change monitor-timeout-ac 15"
 pwsh "powercfg /hibernate off"
 
 # Disable telemetry
@@ -170,13 +174,55 @@ setup_wsl_port_forwarding
 # / /|  / |__/|__//   / ___ |
 #/_/ |_/         /_/|_/_/  |_|
 
-_winget_install "Nvidia.GeForceExperience"
+# NVIDIA App must be installed manually (not available on winget)
 
-if dpkg -s nvidia-cuda-toolkit >/dev/null 2>&1; then
-  _log_btw "Already installed: ${color_blue}nvidia-cuda-toolkit${color_reset}. Skipping!"
+# CUDA toolkit — use NVIDIA's WSL-specific repo, NOT Ubuntu's nvidia-cuda-toolkit
+if command -v nvcc >/dev/null 2>&1; then
+  _log_btw "Already installed: ${color_blue}cuda-toolkit${color_reset}. Skipping!"
 else
-  _log_info "Installing ${color_blue}nvidia-cuda-toolkit${color_reset} in WSL"
-  sudo apt-get install nvidia-cuda-toolkit -y
+  _log_info "Installing ${color_blue}cuda-toolkit${color_reset} (NVIDIA WSL repo)"
+  wget -q https://developer.download.nvidia.com/compute/cuda/repos/wsl-ubuntu/x86_64/cuda-keyring_1.1-1_all.deb -O /tmp/cuda-keyring.deb
+  sudo dpkg -i /tmp/cuda-keyring.deb
+  sudo apt-get update
+  sudo apt-get install -y cuda-toolkit
+  rm /tmp/cuda-keyring.deb
+fi
+
+# Build dependencies for llama.cpp
+LLAMA_BUILD_DEPS=(cmake build-essential libcurl4-openssl-dev libssl-dev)
+missing_deps=()
+for dep in "${LLAMA_BUILD_DEPS[@]}"; do
+  if ! dpkg -s "$dep" >/dev/null 2>&1; then
+    missing_deps+=("$dep")
+  fi
+done
+if [[ ${#missing_deps[@]} -gt 0 ]]; then
+  _log_info "Installing ${color_blue}llama.cpp build dependencies${color_reset}: ${missing_deps[*]}"
+  sudo apt-get install -y "${missing_deps[@]}"
+else
+  _log_btw "Already installed: ${color_blue}llama.cpp build dependencies${color_reset}. Skipping!"
+fi
+
+# Clone and build llama.cpp with CUDA
+llama_cpp_path="$HOME/src/llama.cpp"
+if [[ -d "$llama_cpp_path" ]]; then
+  _log_btw "Already cloned: ${color_blue}llama.cpp${color_reset}. Skipping!"
+else
+  _log_info "Cloning ${color_blue}llama.cpp"
+  mkdir -p "$HOME/src"
+  git clone https://github.com/ggml-org/llama.cpp.git "$llama_cpp_path"
+fi
+if [[ ! -f "$llama_cpp_path/build/bin/llama-server" ]]; then
+  _log_info "Building ${color_blue}llama.cpp${color_reset} with CUDA"
+  cmake -B "$llama_cpp_path/build" -S "$llama_cpp_path" -DGGML_CUDA=ON -DLLAMA_CURL=ON -DLLAMA_OPENSSL=ON
+  cmake --build "$llama_cpp_path/build" --config Release -j$(nproc)
+  _log_info "Symlinking ${color_blue}llama.cpp${color_reset} binaries to ~/.local/bin"
+  mkdir -p "$HOME/.local/bin"
+  for bin in "$llama_cpp_path"/build/bin/llama-*; do
+    ln -sf "$bin" "$HOME/.local/bin/$(basename "$bin")"
+  done
+else
+  _log_btw "Already built: ${color_blue}llama.cpp${color_reset}. Skipping!"
 fi
 
 #   _       _______ __     ___
@@ -201,37 +247,38 @@ else
   _log_btw "Already running: ${color_blue}sshd${color_reset}. Skipping!"
 fi
 
-# Ollama runs as a systemd service; its service config lives at
-# /etc/systemd/system/ollama.service and app config at ~/.ollama/
-# After editing the service file, run:
-#   sudo systemctl daemon-reload
-#   sudo systemctl restart ollama
-function setup_ollama {
-  if ! command -v ollama >/dev/null 2>&1; then
-    _log_info "Installing ${color_blue}ollama"
-    curl -fsSL https://ollama.com/install.sh | sh
-  else
-    _log_btw "Already installed: ${color_blue}ollama${color_reset}. Skipping!"
-  fi
-
-  # Verify ollama service config has the required environment variables
-  local ollama_service="/etc/systemd/system/ollama.service"
-  local missing=false
-  if ! grep -q 'Environment="OLLAMA_HOST=0.0.0.0:11434"' "$ollama_service" 2>/dev/null; then
-    _log_warn "Missing in ${ollama_service}: Environment=\"OLLAMA_HOST=0.0.0.0:11434\""
-    missing=true
-  fi
-  if ! grep -q 'Environment="OLLAMA_CONTEXT_LENGTH=64000"' "$ollama_service" 2>/dev/null; then
-    _log_warn "Missing in ${ollama_service}: Environment=\"OLLAMA_CONTEXT_LENGTH=64000\""
-    missing=true
-  fi
-  if [[ "$missing" == true ]]; then
-    _fail_error "Fix the ollama service config above, then: sudo systemctl daemon-reload && sudo systemctl restart ollama"
-  else
-    _log_btw "Ollama service config ${color_blue}OK"
-  fi
-}
-setup_ollama
+# TODO: Remove ollama entirely once llama.cpp is fully set up
+# # Ollama runs as a systemd service; its service config lives at
+# # /etc/systemd/system/ollama.service and app config at ~/.ollama/
+# # After editing the service file, run:
+# #   sudo systemctl daemon-reload
+# #   sudo systemctl restart ollama
+# function setup_ollama {
+#   if ! command -v ollama >/dev/null 2>&1; then
+#     _log_info "Installing ${color_blue}ollama"
+#     curl -fsSL https://ollama.com/install.sh | sh
+#   else
+#     _log_btw "Already installed: ${color_blue}ollama${color_reset}. Skipping!"
+#   fi
+#
+#   # Verify ollama service config has the required environment variables
+#   local ollama_service="/etc/systemd/system/ollama.service"
+#   local missing=false
+#   if ! grep -q 'Environment="OLLAMA_HOST=0.0.0.0:11434"' "$ollama_service" 2>/dev/null; then
+#     _log_warn "Missing in ${ollama_service}: Environment=\"OLLAMA_HOST=0.0.0.0:11434\""
+#     missing=true
+#   fi
+#   if ! grep -q 'Environment="OLLAMA_CONTEXT_LENGTH"' "$ollama_service" 2>/dev/null; then
+#     _log_warn "Missing in ${ollama_service}: Environment=\"OLLAMA_CONTEXT_LENGTH=64000\""
+#     missing=true
+#   fi
+#   if [[ "$missing" == true ]]; then
+#     _fail_error "Fix the ollama service config above, then: sudo systemctl daemon-reload && sudo systemctl restart ollama"
+#   else
+#     _log_btw "Ollama service config ${color_blue}OK"
+#   fi
+# }
+# setup_ollama
 
 nanoclaw_path="$HOME/nanoclaw"
 if [[ -d "$nanoclaw_path" ]]; then
