@@ -609,13 +609,18 @@ function export_fzf_bindings {
 # Path rule (triple-found 2026-10-29: double-slash, trailing-slash,
 # unexpanded-tilde): NEVER compare or stat a path without normalizing it
 # first — expanduser, then squeeze repeated slashes, then strip one trailing.
+# Links are RELATIVE: ~/.claude is inside dotsync2's synced scope, and
+# dotfiles/bin/dotsync-mac-sync aborts the whole sync on any absolute symlink
+# there (an absolute path is meaningless on the other end of the sync).
 function _sync_links {
-  local src="$1" dst="$2" item link target src_n target_n
+  local src="$1" dst="$2" item link target src_n target_n rel_src
   [[ -d "$src" ]] || return 0
   mkdir -p "$dst"
+  rel_src=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$src" "$dst" 2>/dev/null) \
+    || rel_src="$src"   # no python3: fall back to absolute, sync guard will complain
   for item in "$src"/*; do
     [[ -e "$item" ]] || continue
-    ln -sfn "$item" "$dst/$(basename "$item")" \
+    ln -sfn "$rel_src/$(basename "$item")" "$dst/$(basename "$item")" \
       || _fail_error "Failed to symlink $(basename "$item")"
   done
   # Normalize slashes before prefix-matching: links minted when DOTS_DIR had
@@ -626,7 +631,7 @@ function _sync_links {
     [[ -L "$link" ]] || continue
     target_n=$(readlink "$link" | tr -s '/')
     case "$target_n" in
-      "$src_n"/*) [[ -e "$link" ]] || rm -f "$link" ;;
+      "$src_n"/*|"$rel_src"/*) [[ -e "$link" ]] || rm -f "$link" ;;
     esac
   done
 }
