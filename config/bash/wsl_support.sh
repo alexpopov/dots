@@ -15,3 +15,6 @@ if [[ -z "$WSL_INTEROP" ]]; then
 fi
 [[ -d "/mnt/c/Windows/System32" ]] && export PATH="$PATH:/mnt/c/Windows/System32/WindowsPowerShell/v1.0"
 [[ -d "/mnt/c/Program Files/PowerShell/7" ]] && export PATH="$PATH:/mnt/c/Program Files/PowerShell/7"
+# Windows git as `git.exe` (bash never resolves `git` to it, so WSL git is not shadowed).
+# Use it for checkouts under /mnt/c: Git for Windows' autocrlf makes WSL git see every file there as changed.
+[[ -d "/mnt/c/Program Files/Git/cmd" ]] && export PATH="$PATH:/mnt/c/Program Files/Git/cmd"
