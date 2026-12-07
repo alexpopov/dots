@@ -29,21 +29,37 @@ fi
 
 # pane lines are tab-separated:
 #   pane session window win_active win_flags pane_index title :dir pane_active cmd :full_command
-while IFS=$'\t' read -r kind session window _ _ pane _ _ _ _ full; do
-    [[ "$kind" == "pane" ]] || continue
-    full="${full#:}"
-    # The resolved binary, e.g. /usr/local/bin/claude_code/claude --resume <id>
-    [[ "$full" == *claude_code/claude || "$full" == *claude_code/claude\ * ]] || continue
+while IFS=$'\t' read -r kind session window _ _ pane _ _ _ pcmd full; do
+    [[ "$kind" == "pane" && "$pcmd" == "claude" ]] || continue
+    target="${session}:${window}.${pane}"
+    # Only type at a bare shell prompt: never into a pane already running something.
+    now="$(tmux display -p -t "$target" '#{pane_current_command}' 2>/dev/null)" \
+        || { echo "resurrect-pretype-claude.sh: pane $target is gone" >&2; continue; }
+    [[ "$now" == bash || "$now" == zsh || "$now" == sh || "$now" == fish ]] || continue
 
-    args="${full#*claude_code/claude}"
-    args="${args# }"
+    # The full command is argv as ps saw it (`claude ...`, or an old
+    # `/path/claude_code/claude ...`). It can also be a child of claude (an MCP
+    # server), which has no claude args worth keeping.
+    full="${full#:}"
+    args=""
+    if [[ "$full" =~ (^|/)claude(\ (.*))?$ ]]; then args="${BASH_REMATCH[3]}"; fi
+
+    bin="claude"
+    # claude-with passes a temp --mcp-config that a reboot deletes; drop it and
+    # let claude-with ask again.
+    if [[ "$args" =~ --mcp-config\ ([^ ]+) ]] && [[ ! -e "${BASH_REMATCH[1]}" ]]; then
+        args="${args/--mcp-config ${BASH_REMATCH[1]}/}"
+        args="${args/--strict-mcp-config/}"
+        args="$(echo $args)"
+        bin="claude-with"
+    fi
+
     # A pane started as plain `claude` has no session id on its command line;
     # --continue picks up the most recent session in the pane's directory.
     case " $args " in
-        *" --resume "*|*" -r "*|*" --continue "*|*" -c "*) cmd="claude $args" ;;
-        *) cmd="claude --continue${args:+ $args}" ;;
+        *" --resume "*|*" -r "*|*" --continue "*|*" -c "*) cmd="$bin $args" ;;
+        *) cmd="$bin --continue${args:+ $args}" ;;
     esac
 
-    tmux send-keys -t "${session}:${window}.${pane}" -l "$cmd" 2>/dev/null \
-        || echo "resurrect-pretype-claude.sh: pane ${session}:${window}.${pane} is gone" >&2
+    tmux send-keys -t "$target" -l "$cmd"
 done < "$save_file"
