@@ -88,6 +88,8 @@ for app in \
     "Xcode" \
     "Icon Composer" \
     "AppStreamer" \
+    "Anki" \
+    "Strongbox" \
 ; do
     yabai -m rule --add app="$app" manage=off
 done
