@@ -100,5 +100,5 @@ ensure() {
 
 # Sent as literal text so `which` resolves in the pane's own shell, the same
 # way tmux-macbook-main.sh has always done it.
-ensure skhd  0 '$(which skhd) --config ~/dots/config/skhd/skhdrc'
+ensure skhd  0 'SHELL=/bin/bash $(which skhd) --config ~/dots/config/skhd/skhdrc'
 ensure yabai 1 'yabai'

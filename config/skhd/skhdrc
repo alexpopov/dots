@@ -4,9 +4,9 @@
 # NOTE: Mode labels and key descriptions are mirrored in
 # hammerspoon/alex/skhd_ui.lua (the MODES table). Keep them in sync.
 
-# skhd runs every binding through `$SHELL -c`. $SHELL is /opt/homebrew/bin/bash
-# here, which costs ~14.3ms to start vs ~8.2ms for system bash. Paid per keypress.
-.shell "/bin/bash"
+# skhd runs every binding through `$SHELL -c`. Homebrew bash costs ~14.3ms to
+# start vs ~8.2ms for /bin/bash, paid per keypress, so tmux-ensure-wm launches
+# skhd with SHELL=/bin/bash. (No `.shell` directive: skhd 0.3.9 rejects it.)
 
 :: default : open -g "hammerspoon://skhdExit"
 
