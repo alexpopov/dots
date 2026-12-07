@@ -12,7 +12,7 @@ A=~/.claude/skills/anki-recipes/anki.py
 python3 -I $A sync
 python3 -I $A notes 'German:einkaufen'                 # find + summarize notes in the German deck (fields, card due positions)
 python3 -I $A notesInfo '{"notes":[1421053897312]}'    # any AnkiConnect action; params as a JSON arg…
-python3 -I $A updateNoteFields <<'EOF'                 # …or on stdin — use this for HTML field content
+python3 -I $A updateNoteFields - <<'EOF'               # …or "-" + stdin — use this for HTML field content
 {"note":{"id":1421053897312,"fields":{"Notes":"…"}}}
 EOF
 ```
@@ -21,7 +21,7 @@ For multi-note edits, write a short Python script that does `sys.path.insert(0, 
 
 ## Profiles
 
-Anki has separate profiles: **Alex** (Alp's — the deck below lives here) and **Cayleigh** (Cay's), plus Jayde. AnkiConnect only sees the **active** profile, so check before editing:
+Anki has separate profiles: **Alex** (Alp's — the deck below lives here) and **Cayleigh** (Cay's), plus Jayde. AnkiConnect only sees the **active** profile, and **Cay also has a copy of the same German deck** — so every query "works" on the wrong profile and silently returns her data. **Check the profile at the start of every turn that touches Anki, not just once per session** (Anki gets switched between conversations), and put `assert call("getActiveProfile") == "Alex"` at the top of any script that writes. (2026-11-30: three notes were added to Cay's deck by mistake and had to be deleted; her deck differs — mostly suspended, random insertion order — so a "weird" deck state is itself a hint you're on the wrong profile.)
 
 ```bash
 python3 -I $A getActiveProfile

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Minimal AnkiConnect client (Anki desktop must be running).
 
-CLI:  anki.py ACTION ['{"param": ...}']     params as JSON arg, or on stdin
+CLI:  anki.py ACTION ['{"param": ...}']     params as JSON arg, or `-` to read them from stdin
       anki.py notes 'German:einkaufen'      shortcut: find + summarize notes in the German deck
 Lib:  sys.path.insert(0, SKILL_DIR); from anki import call, DECK
 """
@@ -39,5 +39,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "notes":
         notes(" ".join(sys.argv[2:]))
     else:
-        raw = sys.argv[2] if len(sys.argv) > 2 else ("" if sys.stdin.isatty() else sys.stdin.read())
+        # stdin only when asked for with "-": an inherited, never-closed stdin would otherwise block forever
+        arg = sys.argv[2] if len(sys.argv) > 2 else ""
+        raw = sys.stdin.read() if arg == "-" else arg
         print(json.dumps(call(sys.argv[1], **json.loads(raw or "{}")), ensure_ascii=False, indent=1))
