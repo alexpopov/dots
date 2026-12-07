@@ -1,6 +1,6 @@
 # homebrew/bundle, homebrew/cask and homebrew/core are built in now; tapping
 # them explicitly fails ("this tap is now empty / no longer necessary").
-tap "koekeishiya/formulae"
+tap "asmvik/formulae"
 brew "fd"
 brew "fzf"
 brew "git-lfs"
@@ -15,8 +15,8 @@ brew "rsync"
 brew "the_silver_searcher"
 brew "tmux"
 brew "tree"
-brew "koekeishiya/formulae/skhd"
-brew "koekeishiya/formulae/yabai"
+brew "asmvik/formulae/skhd"
+brew "asmvik/formulae/yabai"
 
 # ---------------------------------------------------------------- casks
 # GUI apps, personal machines only. Deliberately NOT here: anything that comes
