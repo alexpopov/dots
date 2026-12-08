@@ -69,6 +69,46 @@ for app in "${WINDOWS_APPS[@]}"; do
   _winget_install "$app"
 done
 
+# Windows git gets what create_basic_git_config and ssh_config_support_github give WSL's
+# git. Repos on the Windows drive are worked with git.exe (wsl_support.sh puts it on PATH),
+# because Git for Windows' autocrlf makes WSL git see every file there as changed.
+GIT_EXE="/mnt/c/Program Files/Git/cmd/git.exe"
+function windows_git_config {
+  if [[ ! -x "$GIT_EXE" ]]; then
+    _log_warn "No ${color_blue}git.exe${color_reset} at $GIT_EXE; skipping Windows git config"
+    return
+  fi
+  if [[ -n "$("$GIT_EXE" config --global user.email | tr -d '\r')" ]]; then
+    _log_btw "Already set: ${color_blue}Windows git identity${color_reset}. Skipping!"
+  else
+    _log_info "Copying WSL git's identity and pull setting to ${color_blue}Windows git"
+    "$GIT_EXE" config --global user.name "$(git config --global user.name)"
+    "$GIT_EXE" config --global user.email "$(git config --global user.email)"
+    "$GIT_EXE" config --global pull.rebase "$(git config --global pull.rebase || echo true)"
+  fi
+  # Windows git runs its own ssh, which knows nothing of WSL's ~/.ssh. Keep this setting in
+  # Windows' GLOBAL config, never a repo's .git/config: WSL git reads a repo's config too,
+  # and fails on a Windows ssh.exe path.
+  if [[ -n "$("$GIT_EXE" config --global core.sshCommand | tr -d '\r')" ]]; then
+    _log_btw "Already set: ${color_blue}Windows git core.sshCommand${color_reset}. Skipping!"
+  else
+    _log_warn "Windows git has no GitHub SSH key. Set one in its global config, e.g.:"
+    _log_warn "${color_blue}git.exe config --global core.sshCommand 'C:/Windows/System32/OpenSSH/ssh.exe -i C:/Users/$USER/.ssh/<key> -o IdentitiesOnly=yes'"
+  fi
+}
+windows_git_config
+
+# Headless Blender in WSL: the Linux build of whatever version Windows has (blender-sync and
+# the `blender` shim are in bin/scripts). Which version Windows should have is a project's call.
+if command -v blender-sync >/dev/null 2>&1; then
+  if blender-sync --check >/dev/null 2>&1; then
+    _log_btw "Already matching: ${color_blue}Linux Blender${color_reset}. Skipping!"
+  else
+    _log_info "Installing the ${color_blue}Linux Blender${color_reset} that matches Windows"
+    blender-sync || _log_warn "blender-sync failed; run it by hand"
+  fi
+fi
+
 #   _       ___           __                  _____      __  __  _
 #  | |     / (_)___  ____/ /___ _      _____ / ___/___  / /_/ /_(_)___  ____ ______
 #  | | /| / / / __ \/ __  / __ \ | /| / / __|__ \/ _ \/ __/ __/ / __ \/ __ `/ ___/
