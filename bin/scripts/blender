@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# blender — on WSL, run the Linux Blender that blender-sync installed.
+#
+# Warns (stderr, never fails) when the Windows blender.exe has changed since the
+# last blender-sync, so the two installs cannot drift apart unnoticed. Checks a
+# stat of the file, not `blender.exe --version`, so it costs milliseconds.
+ROOT="$HOME/.local/share/blender"
+if [ ! -x "$ROOT/current/blender" ]; then
+    echo "blender: no Linux Blender installed; run blender-sync" >&2
+    exit 127
+fi
+exe=$(ls -d "/mnt/c/Program Files/Blender Foundation/Blender "*/blender.exe 2>/dev/null | sort -V | tail -1)
+if [ -n "$exe" ] && [ "$(stat -c '%n|%s|%Y' "$exe" 2>/dev/null)" != "$(cat "$ROOT/windows.stamp" 2>/dev/null)" ]; then
+    echo "blender: Windows Blender changed since the last blender-sync; run blender-sync to match it" >&2
+fi
+exec "$ROOT/current/blender" "$@"

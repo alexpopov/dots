@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# blender-sync — on WSL, install the Linux Blender whose version matches the
+# Windows one, so headless scripts run the same Blender the GUI uses.
+#
+# Windows Blender (winget, bootstrap_windows.sh) stays the one you open. This
+# puts the same release under ~/.local/share/blender/<version>, points
+# ~/.local/share/blender/current at it, and records which blender.exe it
+# matched. The `blender` shim next to this script runs `current` and warns when
+# blender.exe has changed since (a winget upgrade): run this again then.
+#
+# Usage: blender-sync [--check]
+#   --check   only compare; exit 1 if the versions differ or nothing is installed
+set -euo pipefail
+
+ROOT="$HOME/.local/share/blender"
+STAMP="$ROOT/windows.stamp"
+
+windows_exe() {
+    # Highest "Blender X.Y" folder; winget installs one folder per minor version.
+    local exe
+    exe=$(ls -d "/mnt/c/Program Files/Blender Foundation/Blender "*/blender.exe 2>/dev/null | sort -V | tail -1)
+    [ -n "$exe" ] || { echo "blender-sync: no Windows Blender under /mnt/c/Program Files/Blender Foundation" >&2; exit 1; }
+    echo "$exe"
+}
+
+# "Blender 5.0.1" -> "5.0.1". awk reads to the end: stopping early would SIGPIPE Blender,
+# and with pipefail and set -e that ends this script without a word.
+version_of() { "$1" --version 2>/dev/null | tr -d '\r' | awk '/^Blender / && !v {v = $2} END {print v}'; }
+
+exe=$(windows_exe)
+want=$(version_of "$exe")
+[ -n "$want" ] || { echo "blender-sync: could not read the version of $exe" >&2; exit 1; }
+have=""
+[ -x "$ROOT/current/blender" ] && have=$(version_of "$ROOT/current/blender")
+
+if [ "${1:-}" = "--check" ]; then
+    echo "Windows: $want   WSL: ${have:-none}"
+    [ "$want" = "$have" ]
+    exit
+fi
+
+if [ "$want" != "$have" ]; then
+    minor=${want%.*}
+    name="blender-$want-linux-x64"
+    base="https://download.blender.org/release/Blender$minor"
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    echo "blender-sync: installing Blender $want for Linux (was: ${have:-none})"
+    curl -fsSL -o "$tmp/$name.tar.xz" "$base/$name.tar.xz"
+    curl -fsSL -o "$tmp/sums" "$base/blender-$want.sha256"
+    (cd "$tmp" && grep " $name.tar.xz\$" sums | sha256sum -c --quiet -)
+    mkdir -p "$ROOT"
+    rm -rf "$ROOT/$want"
+    tar -xJf "$tmp/$name.tar.xz" -C "$tmp"
+    mv "$tmp/$name" "$ROOT/$want"
+    ln -sfn "$ROOT/$want" "$ROOT/current"
+    # Only the matching version is kept; an older one is never what a script should run.
+    for old in "$ROOT"/*/; do
+        old=${old%/}
+        case "$(basename "$old")" in current|"$want") ;; *) rm -rf "$old" ;; esac
+    done
+fi
+
+# What the shim compares against: blender.exe's path, size and mtime.
+stat -c '%n|%s|%Y' "$exe" > "$STAMP"
+echo "blender-sync: Windows $want = WSL $(version_of "$ROOT/current/blender")"
