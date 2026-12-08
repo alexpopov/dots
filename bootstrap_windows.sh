@@ -149,7 +149,7 @@ for pattern in "${BLOATWARE_PATTERNS[@]}"; do
 done
 
 # Forward ports from Windows to WSL so that services running in WSL
-# (e.g. ollama on 11434/11435, dev servers on 5000/8000) are reachable
+# (e.g. llama-server on 11434/11435, dev servers on 5000/8000) are reachable
 # from the Windows host and LAN. WSL's IP changes on each boot, so this:
 #   1. Writes a PowerShell script to %USERPROFILE%\scripts\ that resolves
 #      the current WSL IP and runs netsh portproxy for each port
@@ -287,38 +287,6 @@ else
   _log_btw "Already running: ${color_blue}sshd${color_reset}. Skipping!"
 fi
 
-# TODO: Remove ollama entirely once llama.cpp is fully set up
-# # Ollama runs as a systemd service; its service config lives at
-# # /etc/systemd/system/ollama.service and app config at ~/.ollama/
-# # After editing the service file, run:
-# #   sudo systemctl daemon-reload
-# #   sudo systemctl restart ollama
-# function setup_ollama {
-#   if ! command -v ollama >/dev/null 2>&1; then
-#     _log_info "Installing ${color_blue}ollama"
-#     curl -fsSL https://ollama.com/install.sh | sh
-#   else
-#     _log_btw "Already installed: ${color_blue}ollama${color_reset}. Skipping!"
-#   fi
-#
-#   # Verify ollama service config has the required environment variables
-#   local ollama_service="/etc/systemd/system/ollama.service"
-#   local missing=false
-#   if ! grep -q 'Environment="OLLAMA_HOST=0.0.0.0:11434"' "$ollama_service" 2>/dev/null; then
-#     _log_warn "Missing in ${ollama_service}: Environment=\"OLLAMA_HOST=0.0.0.0:11434\""
-#     missing=true
-#   fi
-#   if ! grep -q 'Environment="OLLAMA_CONTEXT_LENGTH"' "$ollama_service" 2>/dev/null; then
-#     _log_warn "Missing in ${ollama_service}: Environment=\"OLLAMA_CONTEXT_LENGTH=64000\""
-#     missing=true
-#   fi
-#   if [[ "$missing" == true ]]; then
-#     _fail_error "Fix the ollama service config above, then: sudo systemctl daemon-reload && sudo systemctl restart ollama"
-#   else
-#     _log_btw "Ollama service config ${color_blue}OK"
-#   fi
-# }
-# setup_ollama
 
 nanoclaw_path="$HOME/nanoclaw"
 if [[ -d "$nanoclaw_path" ]]; then

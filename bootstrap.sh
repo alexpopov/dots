@@ -687,9 +687,6 @@ EOF
   # inputrc refuses to use XDG
   ln -sf "$DOTS_DIR/inputrc" "$HOME/.inputrc" || _fail_error "Failed to symlink ~/.inputrc"
 
-  # ollama also refuses to use XDG
-  mkdir -p "$HOME/.ollama"
-  ln -sf "$DOTS_CONFIG_DIR/ollama/config.toml" "$HOME/.ollama/config.toml" || _fail_error "Failed to symlink ollama config"
 
   # NOTE: pi config is NOT managed here. It used to be (config/pi/ plus a
   # symlink step), but it moved out entirely, and this repo deliberately does
